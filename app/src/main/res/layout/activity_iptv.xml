@@ -53,6 +53,18 @@
             android:textSize="11sp" />
     </LinearLayout>
 
+    <!-- Channel Search Box -->
+    <EditText
+        android:id="@+id/etSearchChannel"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginBottom="8dp"
+        android:background="#22888888"
+        android:hint="🔍 Channel search karein..."
+        android:paddingHorizontal="12dp"
+        android:singleLine="true"
+        android:textSize="14sp" />
+
     <!-- Category Selector & Export M3U -->
     <LinearLayout
         android:layout_width="match_parent"
