@@ -22,6 +22,20 @@
             app:show_buffering="when_playing"
             app:use_controller="true" />
 
+        <!-- Brightness / Volume Gesture Indicator -->
+        <TextView
+            android:id="@+id/tvIptvGestureInfo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="#99000000"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="10dp"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <!-- Channel Error Message Overlay -->
         <TextView
             android:id="@+id/tvErrorMsg"
@@ -132,7 +146,7 @@
         </HorizontalScrollView>
     </LinearLayout>
 
-    <!-- Next 10 Channels Section -->
+    <!-- All Channels Scrollable List -->
     <LinearLayout
         android:id="@+id/nextListContainer"
         android:layout_width="match_parent"
@@ -143,9 +157,10 @@
         android:padding="8dp">
 
         <TextView
+            android:id="@+id/tvListHeader"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Next 10 Channels"
+            android:text="All Channels"
             android:textColor="#2196F3"
             android:textSize="14sp"
             android:textStyle="bold"
