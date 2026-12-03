@@ -1,17 +1,25 @@
 package com.example.mxclone
 
+import android.annotation.SuppressLint
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.media.AudioManager
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.view.GestureDetector
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -24,19 +32,24 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.abs
 
 class IptvPlayerActivity : AppCompatActivity() {
 
     private var player: ExoPlayer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private lateinit var storage: IptvStorage
+    private lateinit var prefs: AppPrefs
+    private lateinit var audioManager: AudioManager
 
     private lateinit var playerView: PlayerView
     private lateinit var playerContainer: FrameLayout
     private lateinit var controlsPanel: LinearLayout
     private lateinit var nextListContainer: LinearLayout
     private lateinit var tvErrorMsg: TextView
+    private lateinit var tvIptvGestureInfo: TextView
     private lateinit var tvPlayingTitle: TextView
+    private lateinit var tvListHeader: TextView
     private lateinit var btnPlayPause: Button
     private lateinit var btnRecord: Button
     private lateinit var btnBoost: Button
@@ -54,6 +67,8 @@ class IptvPlayerActivity : AppCompatActivity() {
         setContentView(R.layout.activity_iptv_player)
 
         storage = IptvStorage(this)
+        prefs = AppPrefs(this)
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         currentIndex = intent.getIntExtra("CHANNEL_INDEX", 0)
 
         playerView = findViewById(R.id.iptvPlayerView)
@@ -61,7 +76,9 @@ class IptvPlayerActivity : AppCompatActivity() {
         controlsPanel = findViewById(R.id.controlsPanel)
         nextListContainer = findViewById(R.id.nextListContainer)
         tvErrorMsg = findViewById(R.id.tvErrorMsg)
+        tvIptvGestureInfo = findViewById(R.id.tvIptvGestureInfo)
         tvPlayingTitle = findViewById(R.id.tvPlayingTitle)
+        tvListHeader = findViewById(R.id.tvListHeader)
         btnPlayPause = findViewById(R.id.btnPlayPause)
         btnRecord = findViewById(R.id.btnRecord)
         btnBoost = findViewById(R.id.btnBoost)
@@ -70,6 +87,7 @@ class IptvPlayerActivity : AppCompatActivity() {
 
         setupPlayer()
         setupButtons()
+        setupFullscreenGestures()
         playChannelAt(currentIndex)
     }
 
@@ -94,6 +112,80 @@ class IptvPlayerActivity : AppCompatActivity() {
                     btnPlayPause.text = if (isPlaying) "⏸ Pause" else "▶ Play"
                 }
             })
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupFullscreenGestures() {
+        val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onScroll(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                distanceX: Float,
+                distanceY: Float
+            ): Boolean {
+                // Fullscreen par Brightness (Left) aur Volume (Right) gestures
+                if (!isFullscreen || !prefs.gestureControl || e1 == null) return false
+
+                if (abs(distanceY) > abs(distanceX)) {
+                    val screenWidth = playerView.width
+                    val deltaPercent = distanceY / playerView.height
+                    if (e1.x < screenWidth / 2) {
+                        adjustBrightness(deltaPercent)
+                    } else {
+                        adjustVolume(deltaPercent)
+                    }
+                    return true
+                }
+                return false
+            }
+        })
+
+        playerView.setOnTouchListener { _, event ->
+            gestureDetector.onTouchEvent(event)
+            if (event.action == MotionEvent.ACTION_UP) {
+                tvIptvGestureInfo.postDelayed({ tvIptvGestureInfo.visibility = View.GONE }, 600)
+            }
+            false
+        }
+    }
+
+    private fun adjustBrightness(delta: Float) {
+        val lp = window.attributes
+        var brightness = if (lp.screenBrightness < 0) 0.5f else lp.screenBrightness
+        brightness = (brightness + delta).coerceIn(0.01f, 1.0f)
+        lp.screenBrightness = brightness
+        window.attributes = lp
+        if (prefs.rememberBrightness) {
+            prefs.savedBrightness = brightness
+        }
+        showGestureIndicator("Brightness: ${(brightness * 100).toInt()}%")
+    }
+
+    private fun adjustVolume(delta: Float) {
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val change = if (delta > 0) 1 else -1
+        val newVol = (curVol + change).coerceIn(0, maxVol)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVol, 0)
+        val percent = ((newVol.toFloat() / maxVol) * 100).toInt()
+        showGestureIndicator("Volume: $percent%")
+    }
+
+    private fun showGestureIndicator(text: String) {
+        tvIptvGestureInfo.text = text
+        tvIptvGestureInfo.visibility = View.VISIBLE
+    }
+
+    private fun toggleSystemUI(hide: Boolean) {
+        WindowCompat.setDecorFitsSystemWindows(window, !hide)
+        val controller = WindowInsetsControllerCompat(window, playerView)
+        if (hide) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -167,12 +259,14 @@ class IptvPlayerActivity : AppCompatActivity() {
             if (isFullscreen) {
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 nextListContainer.visibility = View.GONE
+                toggleSystemUI(true)
                 playerContainer.layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
                 )
             } else {
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 nextListContainer.visibility = View.VISIBLE
+                toggleSystemUI(false)
                 val heightPx = (240 * resources.displayMetrics.density).toInt()
                 playerContainer.layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, heightPx
@@ -196,19 +290,21 @@ class IptvPlayerActivity : AppCompatActivity() {
             it.prepare()
             it.playWhenReady = true
         }
-        updateNext10List()
+        updateAllChannelsList()
     }
 
-    private fun updateNext10List() {
+    // 10 channel ki limit hata di gayi hai - ab saare channels scroll honge
+    private fun updateAllChannelsList() {
         val channels = IptvManager.activeChannels
         if (channels.size <= 1) return
 
         val nextItems = ArrayList<Pair<Int, IptvChannel>>()
-        val count = minOf(10, channels.size - 1)
-        for (i in 1..count) {
+        for (i in 1 until channels.size) {
             val idx = (currentIndex + i) % channels.size
             nextItems.add(idx to channels[idx])
         }
+
+        tvListHeader.text = "Next Channels (${nextItems.size})"
 
         lvNext10.adapter = object : BaseAdapter() {
             override fun getCount() = nextItems.size
