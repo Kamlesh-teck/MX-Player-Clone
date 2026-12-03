@@ -22,9 +22,19 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="MX Clone Player"
+                android:text="MX Clone"
                 android:textSize="22sp"
                 android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnIptv"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="6dp"
+                android:backgroundTint="#E91E63"
+                android:text="IPTV"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/btnSettings"
