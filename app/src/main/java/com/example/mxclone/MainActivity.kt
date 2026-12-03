@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
 
         val etVideoUrl = findViewById<EditText>(R.id.etVideoUrl)
         val btnPlayUrl = findViewById<Button>(R.id.btnPlayUrl)
+        val btnIptv = findViewById<Button>(R.id.btnIptv)          // <-- Naya IPTV Button
         val btnSettings = findViewById<Button>(R.id.btnSettings)
         val listView = findViewById<ListView>(R.id.listViewVideos)
         tvCurrentSection = findViewById(R.id.tvCurrentSection)
@@ -53,6 +54,11 @@ class MainActivity : AppCompatActivity() {
 
         adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, displayList)
         listView.adapter = adapter
+
+        // Naya IPTV Button Click
+        btnIptv.setOnClickListener {
+            startActivity(Intent(this, IptvActivity::class.java))
+        }
 
         btnSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
