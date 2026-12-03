@@ -2,6 +2,8 @@ package com.example.mxclone
 
 import android.content.Intent
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -18,6 +20,7 @@ class IptvActivity : AppCompatActivity() {
     private lateinit var storage: IptvStorage
     private lateinit var spinnerCategory: Spinner
     private lateinit var lvChannels: ListView
+    private lateinit var etSearchChannel: EditText
 
     private var allLoadedChannels: List<IptvChannel> = emptyList()
     private var displayedChannels: List<IptvChannel> = emptyList()
@@ -58,6 +61,16 @@ class IptvActivity : AppCompatActivity() {
         storage = IptvStorage(this)
         spinnerCategory = findViewById(R.id.spinnerCategory)
         lvChannels = findViewById(R.id.lvChannels)
+        etSearchChannel = findViewById(R.id.etSearchChannel)
+
+        // Live Channel Search
+        etSearchChannel.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                updateDisplayedChannels()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
         findViewById<Button>(R.id.btnAddM3uFile).setOnClickListener {
             pickM3uLauncher.launch(arrayOf("*/*"))
@@ -76,7 +89,6 @@ class IptvActivity : AppCompatActivity() {
             exportM3uLauncher.launch("${selectedCat.replace(" ", "_")}.m3u")
         }
 
-        // Auto-load first saved playlist if available
         val saved = storage.getPlaylists()
         if (saved.isNotEmpty()) {
             loadPlaylistContent(saved[0].content)
@@ -172,6 +184,7 @@ class IptvActivity : AppCompatActivity() {
 
     private fun loadPlaylistContent(content: String) {
         allLoadedChannels = IptvManager.parseM3u(content)
+        etSearchChannel.setText("")
         refreshCategoriesAndList()
     }
 
@@ -195,10 +208,17 @@ class IptvActivity : AppCompatActivity() {
 
     private fun updateDisplayedChannels() {
         val selected = spinnerCategory.selectedItem?.toString() ?: "All Channels"
-        displayedChannels = when (selected) {
+        val baseList = when (selected) {
             "All Channels" -> allLoadedChannels
             "★ Favorites" -> storage.getFavorites()
             else -> allLoadedChannels.filter { it.category == selected }
+        }
+
+        val query = etSearchChannel.text.toString().trim()
+        displayedChannels = if (query.isEmpty()) {
+            baseList
+        } else {
+            baseList.filter { it.name.contains(query, ignoreCase = true) }
         }
 
         lvChannels.adapter = object : BaseAdapter() {
