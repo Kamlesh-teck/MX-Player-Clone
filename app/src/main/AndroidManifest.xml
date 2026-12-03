@@ -7,8 +7,11 @@
 
     <application
         android:allowBackup="true"
+        android:icon="@drawable/ic_app_logo"
+        android:roundIcon="@drawable/ic_app_logo"
         android:label="MX Clone"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar">
 
         <activity
@@ -20,9 +23,14 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".IptvActivity" android:exported="false" />
+
         <activity
-            android:name=".SettingsActivity"
-            android:exported="false" />
+            android:name=".IptvPlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:exported="false"
+            android:supportsPictureInPicture="true" />
 
         <activity
             android:name=".PlayerActivity"
