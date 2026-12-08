@@ -21,6 +21,7 @@ class IptvActivity : AppCompatActivity() {
     private lateinit var spinnerCategory: Spinner
     private lateinit var lvChannels: ListView
     private lateinit var etSearchChannel: EditText
+    private lateinit var channelAdapter: BaseAdapter
 
     private var allLoadedChannels: List<IptvChannel> = emptyList()
     private var displayedChannels: List<IptvChannel> = emptyList()
@@ -63,11 +64,56 @@ class IptvActivity : AppCompatActivity() {
         lvChannels = findViewById(R.id.lvChannels)
         etSearchChannel = findViewById(R.id.etSearchChannel)
 
+        // Single persistent adapter taaki back aane par scroll position reset na ho
+        channelAdapter = object : BaseAdapter() {
+            override fun getCount() = displayedChannels.size
+            override fun getItem(pos: Int) = displayedChannels[pos]
+            override fun getItemId(pos: Int) = pos.toLong()
+            override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
+                val view = convertView ?: LayoutInflater.from(this@IptvActivity).inflate(R.layout.item_channel, parent, false)
+                val ch = displayedChannels[pos]
+                val ivLogo = view.findViewById<ImageView>(R.id.ivLogo)
+                val tvName = view.findViewById<TextView>(R.id.tvChannelName)
+                val tvCat = view.findViewById<TextView>(R.id.tvChannelCat)
+                val tvFav = view.findViewById<TextView>(R.id.tvFavStar)
+
+                tvName.text = ch.name
+                tvCat.text = ch.category
+                if (ch.logo.isNotEmpty()) {
+                    ivLogo.load(ch.logo) {
+                        placeholder(R.drawable.ic_app_logo)
+                        error(R.drawable.ic_app_logo)
+                    }
+                } else {
+                    ivLogo.setImageResource(R.drawable.ic_app_logo)
+                }
+
+                tvFav.text = if (storage.isFavorite(ch.url)) "★" else "☆"
+                tvFav.setOnClickListener {
+                    storage.toggleFavorite(ch)
+                    if (spinnerCategory.selectedItem?.toString() == "★ Favorites") {
+                        updateDisplayedChannels(preserveScroll = true)
+                    } else {
+                        notifyDataSetChanged()
+                    }
+                }
+                return view
+            }
+        }
+        lvChannels.adapter = channelAdapter
+
+        lvChannels.setOnItemClickListener { _, _, position, _ ->
+            IptvManager.activeChannels = displayedChannels
+            val intent = Intent(this, IptvPlayerActivity::class.java)
+            intent.putExtra("CHANNEL_INDEX", position)
+            startActivity(intent)
+        }
+
         // Live Channel Search
         etSearchChannel.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                updateDisplayedChannels()
+                updateDisplayedChannels(preserveScroll = false)
             }
             override fun afterTextChanged(s: Editable?) {}
         })
@@ -99,7 +145,12 @@ class IptvActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        updateDisplayedChannels()
+        // Back aane par scroll position maintain rakhein
+        if (spinnerCategory.selectedItem?.toString() == "★ Favorites") {
+            updateDisplayedChannels(preserveScroll = true)
+        } else {
+            channelAdapter.notifyDataSetChanged()
+        }
     }
 
     private fun showAddUrlDialog() {
@@ -199,14 +250,17 @@ class IptvActivity : AppCompatActivity() {
         spinnerCategory.adapter = spinnerAdapter
         spinnerCategory.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                updateDisplayedChannels()
+                updateDisplayedChannels(preserveScroll = false)
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
-        updateDisplayedChannels()
+        updateDisplayedChannels(preserveScroll = false)
     }
 
-    private fun updateDisplayedChannels() {
+    private fun updateDisplayedChannels(preserveScroll: Boolean) {
+        val scrollIndex = lvChannels.firstVisiblePosition
+        val scrollTop = lvChannels.getChildAt(0)?.top ?: 0
+
         val selected = spinnerCategory.selectedItem?.toString() ?: "All Channels"
         val baseList = when (selected) {
             "All Channels" -> allLoadedChannels
@@ -221,43 +275,10 @@ class IptvActivity : AppCompatActivity() {
             baseList.filter { it.name.contains(query, ignoreCase = true) }
         }
 
-        lvChannels.adapter = object : BaseAdapter() {
-            override fun getCount() = displayedChannels.size
-            override fun getItem(pos: Int) = displayedChannels[pos]
-            override fun getItemId(pos: Int) = pos.toLong()
-            override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
-                val view = convertView ?: LayoutInflater.from(this@IptvActivity).inflate(R.layout.item_channel, parent, false)
-                val ch = displayedChannels[pos]
-                val ivLogo = view.findViewById<ImageView>(R.id.ivLogo)
-                val tvName = view.findViewById<TextView>(R.id.tvChannelName)
-                val tvCat = view.findViewById<TextView>(R.id.tvChannelCat)
-                val tvFav = view.findViewById<TextView>(R.id.tvFavStar)
+        channelAdapter.notifyDataSetChanged()
 
-                tvName.text = ch.name
-                tvCat.text = ch.category
-                if (ch.logo.isNotEmpty()) {
-                    ivLogo.load(ch.logo) {
-                        placeholder(R.drawable.ic_app_logo)
-                        error(R.drawable.ic_app_logo)
-                    }
-                } else {
-                    ivLogo.setImageResource(R.drawable.ic_app_logo)
-                }
-
-                tvFav.text = if (storage.isFavorite(ch.url)) "★" else "☆"
-                tvFav.setOnClickListener {
-                    storage.toggleFavorite(ch)
-                    notifyDataSetChanged()
-                }
-                return view
-            }
-        }
-
-        lvChannels.setOnItemClickListener { _, _, position, _ ->
-            IptvManager.activeChannels = displayedChannels
-            val intent = Intent(this, IptvPlayerActivity::class.java)
-            intent.putExtra("CHANNEL_INDEX", position)
-            startActivity(intent)
+        if (preserveScroll) {
+            lvChannels.setSelectionFromTop(scrollIndex, scrollTop)
         }
     }
 }
