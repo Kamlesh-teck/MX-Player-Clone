@@ -1,28 +1,37 @@
 package com.example.mxclone
 
 import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.media.AudioManager
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.util.Rational
 import android.view.GestureDetector
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -32,8 +41,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import kotlin.math.abs
 
+@OptIn(UnstableApi::class)
 class IptvPlayerActivity : AppCompatActivity() {
 
     private var player: ExoPlayer? = null
@@ -54,10 +65,11 @@ class IptvPlayerActivity : AppCompatActivity() {
     private lateinit var btnRecord: Button
     private lateinit var btnBoost: Button
     private lateinit var btnFav: Button
+    private lateinit var btnFull: Button
     private lateinit var lvNext10: ListView
 
     private var currentIndex = 0
-    private var boostLevel = 0 // 0=100%, 1=150%, 2=200%
+    private var boostLevel = 0
     private var isFullscreen = false
     private var isRecording = false
     private var recordingJob: Job? = null
@@ -83,7 +95,24 @@ class IptvPlayerActivity : AppCompatActivity() {
         btnRecord = findViewById(R.id.btnRecord)
         btnBoost = findViewById(R.id.btnBoost)
         btnFav = findViewById(R.id.btnFav)
+        btnFull = findViewById(R.id.btnFull)
         lvNext10 = findViewById(R.id.lvNext10)
+
+        playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+            if (isFullscreen && !isInPictureInPictureMode) {
+                controlsPanel.visibility = visibility
+            }
+        })
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (isFullscreen) {
+                    setFullscreenMode(false)
+                } else {
+                    finish()
+                }
+            }
+        })
 
         setupPlayer()
         setupButtons()
@@ -91,7 +120,6 @@ class IptvPlayerActivity : AppCompatActivity() {
         playChannelAt(currentIndex)
     }
 
-    @OptIn(UnstableApi::class)
     private fun setupPlayer() {
         player = ExoPlayer.Builder(this).build().also { exo ->
             playerView.player = exo
@@ -115,6 +143,148 @@ class IptvPlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun showAudioTrackDialog() {
+        val exo = player ?: return
+        val tracks = exo.currentTracks
+        val audioOptions = ArrayList<String>()
+        val trackOverrides = ArrayList<TrackSelectionOverride>()
+        var selectedIndex = 0
+
+        for (group in tracks.groups) {
+            if (group.type == C.TRACK_TYPE_AUDIO) {
+                for (i in 0 until group.length) {
+                    if (group.isTrackSupported(i)) {
+                        val format = group.getTrackFormat(i)
+                        val lang = format.language?.let { Locale.forLanguageTag(it).displayLanguage } ?: ""
+                        val label = format.label ?: ""
+                        val title = when {
+                            label.isNotEmpty() && lang.isNotEmpty() && !label.equals(lang, true) -> "$label ($lang)"
+                            label.isNotEmpty() -> label
+                            lang.isNotEmpty() -> lang
+                            else -> "Audio Track ${audioOptions.size + 1}"
+                        }
+                        if (group.isTrackSelected(i)) selectedIndex = audioOptions.size
+                        audioOptions.add(title)
+                        trackOverrides.add(TrackSelectionOverride(group.mediaTrackGroup, listOf(i)))
+                    }
+                }
+            }
+        }
+
+        if (audioOptions.isEmpty()) {
+            Toast.makeText(this, "Is channel mein koi extra audio track nahi hai", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Audio Language Select Karein")
+            .setSingleChoiceItems(audioOptions.toTypedArray(), selectedIndex) { dialog, which ->
+                val params = exo.trackSelectionParameters
+                    .buildUpon()
+                    .setOverrideForType(trackOverrides[which])
+                    .build()
+                exo.trackSelectionParameters = params
+                Toast.makeText(this, "Audio: ${audioOptions[which]}", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun enterPipMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+                Toast.makeText(this, "Is phone mein PiP supported nahi hai", Toast.LENGTH_SHORT).show()
+                return
+            }
+            try {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            } catch (e: Exception) {
+                Toast.makeText(this, "PiP error: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(this, "PiP Android 8+ par support karta hai", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (prefs.autoPip && player?.isPlaying == true) {
+            enterPipMode()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) {
+            playerView.useController = false
+            controlsPanel.visibility = View.GONE
+            nextListContainer.visibility = View.GONE
+            setContainerHeight(ViewGroup.LayoutParams.MATCH_PARENT)
+        } else {
+            playerView.useController = true
+            applyLayoutForMode(isFullscreen)
+        }
+    }
+
+    // Safe height update - chahe parent LinearLayout ho ya RelativeLayout, crash nahi hoga
+    private fun setContainerHeight(height: Int) {
+        val lp = playerContainer.layoutParams
+        lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+        lp.height = height
+        if (lp is LinearLayout.LayoutParams) {
+            lp.weight = if (height == ViewGroup.LayoutParams.MATCH_PARENT) 1f else 0f
+        }
+        playerContainer.layoutParams = lp
+    }
+
+    private fun setFullscreenMode(enable: Boolean) {
+        isFullscreen = enable
+        requestedOrientation = if (enable) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        toggleSystemUI(enable)
+        applyLayoutForMode(enable)
+    }
+
+    private fun applyLayoutForMode(fullscreen: Boolean) {
+        if (fullscreen) {
+            btnFull.text = "✕ Exit"
+            nextListContainer.visibility = View.GONE
+            setContainerHeight(ViewGroup.LayoutParams.MATCH_PARENT)
+
+            // Agar RelativeLayout hai to controls ko top overlay banayein
+            val ctrlLp = controlsPanel.layoutParams
+            if (ctrlLp is RelativeLayout.LayoutParams) {
+                ctrlLp.removeRule(RelativeLayout.BELOW)
+                ctrlLp.addRule(RelativeLayout.ALIGN_PARENT_TOP)
+                controlsPanel.layoutParams = ctrlLp
+            }
+            controlsPanel.setBackgroundColor(Color.parseColor("#99000000"))
+            controlsPanel.visibility = View.GONE
+            playerView.hideController()
+        } else {
+            btnFull.text = "⛶ Full"
+            val heightPx = (240 * resources.displayMetrics.density).toInt()
+            setContainerHeight(heightPx)
+
+            val ctrlLp = controlsPanel.layoutParams
+            if (ctrlLp is RelativeLayout.LayoutParams) {
+                ctrlLp.removeRule(RelativeLayout.ALIGN_PARENT_TOP)
+                ctrlLp.addRule(RelativeLayout.BELOW, R.id.playerContainer)
+                controlsPanel.layoutParams = ctrlLp
+            }
+            controlsPanel.setBackgroundColor(Color.parseColor("#181818"))
+            controlsPanel.visibility = View.VISIBLE
+            nextListContainer.visibility = View.VISIBLE
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun setupFullscreenGestures() {
         val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -124,7 +294,6 @@ class IptvPlayerActivity : AppCompatActivity() {
                 distanceX: Float,
                 distanceY: Float
             ): Boolean {
-                // Fullscreen par Brightness (Left) aur Volume (Right) gestures
                 if (!isFullscreen || !prefs.gestureControl || e1 == null) return false
 
                 if (abs(distanceY) > abs(distanceX)) {
@@ -202,9 +371,9 @@ class IptvPlayerActivity : AppCompatActivity() {
 
     private fun applyBoostGain(enhancer: LoudnessEnhancer?) {
         val gainMb = when (boostLevel) {
-            1 -> 750   // ~150%
-            2 -> 1500  // ~200%
-            else -> 0  // 100%
+            1 -> 750
+            2 -> 1500
+            else -> 0
         }
         try {
             enhancer?.setTargetGain(gainMb)
@@ -233,6 +402,14 @@ class IptvPlayerActivity : AppCompatActivity() {
             player?.let { if (it.isPlaying) it.pause() else it.play() }
         }
 
+        findViewById<Button>(R.id.btnAudio)?.setOnClickListener {
+            showAudioTrackDialog()
+        }
+
+        findViewById<Button>(R.id.btnPip)?.setOnClickListener {
+            enterPipMode()
+        }
+
         btnBoost.setOnClickListener {
             boostLevel = (boostLevel + 1) % 3
             btnBoost.text = when (boostLevel) {
@@ -254,24 +431,8 @@ class IptvPlayerActivity : AppCompatActivity() {
             Toast.makeText(this, if (added) "Favorite mein save hua" else "Favorite se hataya", Toast.LENGTH_SHORT).show()
         }
 
-        findViewById<Button>(R.id.btnFull).setOnClickListener {
-            isFullscreen = !isFullscreen
-            if (isFullscreen) {
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                nextListContainer.visibility = View.GONE
-                toggleSystemUI(true)
-                playerContainer.layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-                )
-            } else {
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                nextListContainer.visibility = View.VISIBLE
-                toggleSystemUI(false)
-                val heightPx = (240 * resources.displayMetrics.density).toInt()
-                playerContainer.layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, heightPx
-                )
-            }
+        btnFull.setOnClickListener {
+            setFullscreenMode(!isFullscreen)
         }
     }
 
@@ -293,7 +454,6 @@ class IptvPlayerActivity : AppCompatActivity() {
         updateAllChannelsList()
     }
 
-    // 10 channel ki limit hata di gayi hai - ab saare channels scroll honge
     private fun updateAllChannelsList() {
         val channels = IptvManager.activeChannels
         if (channels.size <= 1) return
@@ -377,6 +537,13 @@ class IptvPlayerActivity : AppCompatActivity() {
         isRecording = false
         recordingJob?.cancel()
         btnRecord.text = "⏺ Rec"
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isInPictureInPictureMode) {
+            player?.pause()
+        }
     }
 
     override fun onDestroy() {
