@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000"
-    android:orientation="vertical"
     android:keepScreenOn="true">
 
     <!-- Player Box -->
@@ -12,6 +11,7 @@
         android:id="@+id/playerContainer"
         android:layout_width="match_parent"
         android:layout_height="240dp"
+        android:layout_alignParentTop="true"
         android:background="#000000">
 
         <androidx.media3.ui.PlayerView
@@ -51,11 +51,12 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <!-- Channel Title & Custom Controls -->
+    <!-- Channel Title & Controls (Fullscreen par video ke upar popup hokar auto-hide hoga) -->
     <LinearLayout
         android:id="@+id/controlsPanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_below="@id/playerContainer"
         android:background="#181818"
         android:orientation="vertical"
         android:padding="8dp">
@@ -108,6 +109,26 @@
                     android:textSize="11sp" />
 
                 <Button
+                    android:id="@+id/btnAudio"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="4dp"
+                    android:backgroundTint="#673AB7"
+                    android:text="🔊 Audio"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnPip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="4dp"
+                    android:backgroundTint="#009688"
+                    android:text="PiP"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp" />
+
+                <Button
                     android:id="@+id/btnRecord"
                     android:layout_width="wrap_content"
                     android:layout_height="38dp"
@@ -150,8 +171,9 @@
     <LinearLayout
         android:id="@+id/nextListContainer"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="match_parent"
+        android:layout_below="@id/controlsPanel"
+        android:layout_alignParentBottom="true"
         android:background="#121212"
         android:orientation="vertical"
         android:padding="8dp">
@@ -174,4 +196,4 @@
             android:dividerHeight="1dp" />
     </LinearLayout>
 
-</LinearLayout>
+</RelativeLayout>
