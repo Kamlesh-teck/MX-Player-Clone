@@ -14,17 +14,26 @@ import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import java.util.Locale
 import kotlin.math.abs
 
+@OptIn(UnstableApi::class)
 class PlayerActivity : AppCompatActivity() {
 
     private var player: ExoPlayer? = null
@@ -34,7 +43,16 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var topButtonsLayout: LinearLayout
     private lateinit var btnAspect: Button
     private lateinit var audioManager: AudioManager
+
+    private var videoUris: ArrayList<String> = arrayListOf()
+    private var videoTitles: ArrayList<String> = arrayListOf()
+    private var currentIndex = 0
     private var resizeModeIndex = 0
+
+    // External .srt / .vtt subtitle file picker
+    private val pickSubtitleLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { subUri ->
+        subUri?.let { attachExternalSubtitle(it) }
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +65,9 @@ class PlayerActivity : AppCompatActivity() {
         topButtonsLayout = findViewById(R.id.topButtonsLayout)
         btnAspect = findViewById(R.id.btnAspect)
         val btnPip = findViewById<Button>(R.id.btnPip)
+        val btnPrev = findViewById<Button>(R.id.btnPrevVideo)
+        val btnNext = findViewById<Button>(R.id.btnNextVideo)
+        val btnSub = findViewById<Button>(R.id.btnSubtitle)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         hideSystemUI()
@@ -66,8 +87,42 @@ class PlayerActivity : AppCompatActivity() {
             topButtonsLayout.visibility = visibility
         })
 
-        val videoUri = intent.getStringExtra("VIDEO_URI") ?: return
-        initializePlayer(videoUri)
+        // Video list aur index receive karein
+        videoUris = intent.getStringArrayListExtra("VIDEO_URIS") ?: arrayListOf()
+        videoTitles = intent.getStringArrayListExtra("VIDEO_TITLES") ?: arrayListOf()
+        currentIndex = intent.getIntExtra("VIDEO_INDEX", 0)
+
+        if (videoUris.isEmpty()) {
+            val singleUri = intent.getStringExtra("VIDEO_URI") ?: return
+            videoUris.add(singleUri)
+            videoTitles.add(intent.getStringExtra("VIDEO_TITLE") ?: "Video")
+            currentIndex = 0
+        }
+
+        player = ExoPlayer.Builder(this).build().also {
+            playerView.player = it
+        }
+        playVideoAt(currentIndex)
+
+        btnPrev.setOnClickListener {
+            if (videoUris.size > 1) {
+                currentIndex = if (currentIndex - 1 < 0) videoUris.size - 1 else currentIndex - 1
+                playVideoAt(currentIndex)
+            } else {
+                Toast.makeText(this, "Koi pichhla video nahi hai", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        btnNext.setOnClickListener {
+            if (videoUris.size > 1) {
+                currentIndex = (currentIndex + 1) % videoUris.size
+                playVideoAt(currentIndex)
+            } else {
+                Toast.makeText(this, "Koi agla video nahi hai", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        btnSub.setOnClickListener { showSubtitleDialog() }
 
         btnAspect.setOnClickListener {
             resizeModeIndex = (resizeModeIndex + 1) % 3
@@ -80,6 +135,113 @@ class PlayerActivity : AppCompatActivity() {
         btnPip.setOnClickListener { enterPipMode() }
 
         setupGestures()
+    }
+
+    private fun playVideoAt(index: Int) {
+        if (index !in videoUris.indices) return
+        val uriStr = videoUris[index]
+        val title = videoTitles.getOrElse(index) { "Video" }
+        prefs.lastVideoUri = uriStr
+        prefs.lastVideoTitle = title
+
+        player?.let { exo ->
+            exo.setMediaItem(MediaItem.fromUri(Uri.parse(uriStr)))
+            exo.prepare()
+            exo.playWhenReady = true
+        }
+        showIndicator(title)
+        tvGestureInfo.postDelayed({ tvGestureInfo.visibility = View.GONE }, 1500)
+    }
+
+    private fun showSubtitleDialog() {
+        val exo = player ?: return
+        val options = ArrayList<String>()
+        val overrides = ArrayList<TrackSelectionOverride?>()
+
+        options.add("Off (Subtitle Band Karein)")
+        overrides.add(null)
+
+        options.add("📁 Load External Subtitle (.srt / .vtt)")
+        overrides.add(null)
+
+        for (group in exo.currentTracks.groups) {
+            if (group.type == C.TRACK_TYPE_TEXT) {
+                for (i in 0 until group.length) {
+                    if (group.isTrackSupported(i)) {
+                        val format = group.getTrackFormat(i)
+                        val lang = format.language?.let { Locale.forLanguageTag(it).displayLanguage } ?: ""
+                        val label = format.label ?: ""
+                        val title = when {
+                            label.isNotEmpty() -> label
+                            lang.isNotEmpty() -> lang
+                            else -> "Subtitle ${options.size - 1}"
+                        }
+                        options.add(title)
+                        overrides.add(TrackSelectionOverride(group.mediaTrackGroup, listOf(i)))
+                    }
+                }
+            }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Subtitles")
+            .setItems(options.toTypedArray()) { dialog, which ->
+                when (which) {
+                    0 -> {
+                        exo.trackSelectionParameters = exo.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                            .build()
+                        Toast.makeText(this, "Subtitles Off", Toast.LENGTH_SHORT).show()
+                    }
+                    1 -> {
+                        pickSubtitleLauncher.launch(arrayOf("*/*"))
+                    }
+                    else -> {
+                        val override = overrides[which] ?: return@setItems
+                        exo.trackSelectionParameters = exo.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                            .setOverrideForType(override)
+                            .build()
+                        Toast.makeText(this, "Subtitle: ${options[which]}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun attachExternalSubtitle(subUri: Uri) {
+        val exo = player ?: return
+        val currentUri = videoUris.getOrNull(currentIndex) ?: return
+        val currentPos = exo.currentPosition
+        val mimeType = if (subUri.toString().endsWith(".vtt", true)) {
+            MimeTypes.TEXT_VTT
+        } else {
+            MimeTypes.APPLICATION_SUBRIP
+        }
+
+        val subtitleConfig = MediaItem.SubtitleConfiguration.Builder(subUri)
+            .setMimeType(mimeType)
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+
+        val mediaItem = MediaItem.Builder()
+            .setUri(Uri.parse(currentUri))
+            .setSubtitleConfigurations(listOf(subtitleConfig))
+            .build()
+
+        exo.trackSelectionParameters = exo.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .build()
+
+        exo.setMediaItem(mediaItem)
+        exo.prepare()
+        exo.seekTo(currentPos)
+        exo.playWhenReady = true
+        Toast.makeText(this, "External subtitle load ho gaya!", Toast.LENGTH_SHORT).show()
     }
 
     private fun applyAspectRatio(mode: Int) {
@@ -127,16 +289,6 @@ class PlayerActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemUI()
-    }
-
-    private fun initializePlayer(uriString: String) {
-        player = ExoPlayer.Builder(this).build().also { exoPlayer ->
-            playerView.player = exoPlayer
-            val mediaItem = MediaItem.fromUri(Uri.parse(uriString))
-            exoPlayer.setMediaItem(mediaItem)
-            exoPlayer.prepare()
-            exoPlayer.playWhenReady = true
-        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
