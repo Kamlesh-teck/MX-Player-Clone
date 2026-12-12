@@ -34,13 +34,43 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|end"
-        android:layout_margin="16dp"
+        android:layout_margin="12dp"
         android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnPrevVideo"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:backgroundTint="#80000000"
+            android:text="⏮"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btnNextVideo"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="#80000000"
+            android:text="⏭"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btnSubtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="#80000000"
+            android:text="CC"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btnAspect"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="6dp"
             android:backgroundTint="#80000000"
             android:text="Fit"
             android:textColor="#FFFFFF"
@@ -49,8 +79,8 @@
         <Button
             android:id="@+id/btnPip"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="6dp"
             android:backgroundTint="#80000000"
             android:text="PiP"
             android:textColor="#FFFFFF"
