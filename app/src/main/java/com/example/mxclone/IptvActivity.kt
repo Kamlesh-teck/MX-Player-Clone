@@ -25,7 +25,8 @@ class IptvActivity : AppCompatActivity() {
 
     private var allLoadedChannels: List<IptvChannel> = emptyList()
     private var displayedChannels: List<IptvChannel> = emptyList()
-    private val categories = ArrayList<String>()
+    private val rawCategories = ArrayList<String>()
+    private val displayCategories = ArrayList<String>()
     private var pendingExportContent: String = ""
 
     private val pickM3uLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -64,7 +65,6 @@ class IptvActivity : AppCompatActivity() {
         lvChannels = findViewById(R.id.lvChannels)
         etSearchChannel = findViewById(R.id.etSearchChannel)
 
-        // Single persistent adapter taaki back aane par scroll position reset na ho
         channelAdapter = object : BaseAdapter() {
             override fun getCount() = displayedChannels.size
             override fun getItem(pos: Int) = displayedChannels[pos]
@@ -77,7 +77,8 @@ class IptvActivity : AppCompatActivity() {
                 val tvCat = view.findViewById<TextView>(R.id.tvChannelCat)
                 val tvFav = view.findViewById<TextView>(R.id.tvFavStar)
 
-                tvName.text = ch.name
+                // Channel number add kiya gaya hai (1., 2., 3...)
+                tvName.text = "${pos + 1}. ${ch.name}"
                 tvCat.text = ch.category
                 if (ch.logo.isNotEmpty()) {
                     ivLogo.load(ch.logo) {
@@ -91,7 +92,8 @@ class IptvActivity : AppCompatActivity() {
                 tvFav.text = if (storage.isFavorite(ch.url)) "★" else "☆"
                 tvFav.setOnClickListener {
                     storage.toggleFavorite(ch)
-                    if (spinnerCategory.selectedItem?.toString() == "★ Favorites") {
+                    val curCat = getSelectedRawCategory()
+                    if (curCat == "★ Favorites") {
                         updateDisplayedChannels(preserveScroll = true)
                     } else {
                         notifyDataSetChanged()
@@ -109,7 +111,6 @@ class IptvActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
-        // Live Channel Search
         etSearchChannel.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -130,7 +131,7 @@ class IptvActivity : AppCompatActivity() {
                 Toast.makeText(this, "Export ke liye koi channel nahi hai", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val selectedCat = spinnerCategory.selectedItem?.toString() ?: "playlist"
+            val selectedCat = getSelectedRawCategory()
             pendingExportContent = IptvManager.exportToM3u(displayedChannels)
             exportM3uLauncher.launch("${selectedCat.replace(" ", "_")}.m3u")
         }
@@ -145,12 +146,16 @@ class IptvActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Back aane par scroll position maintain rakhein
-        if (spinnerCategory.selectedItem?.toString() == "★ Favorites") {
+        if (getSelectedRawCategory() == "★ Favorites") {
             updateDisplayedChannels(preserveScroll = true)
         } else {
             channelAdapter.notifyDataSetChanged()
         }
+    }
+
+    private fun getSelectedRawCategory(): String {
+        val pos = spinnerCategory.selectedItemPosition
+        return rawCategories.getOrElse(pos) { "All Channels" }
     }
 
     private fun showAddUrlDialog() {
@@ -240,13 +245,24 @@ class IptvActivity : AppCompatActivity() {
     }
 
     private fun refreshCategoriesAndList() {
-        categories.clear()
-        categories.add("All Channels")
-        categories.add("★ Favorites")
-        val uniqueCats = allLoadedChannels.map { it.category }.distinct().sorted()
-        categories.addAll(uniqueCats)
+        rawCategories.clear()
+        displayCategories.clear()
 
-        val spinnerAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, categories)
+        rawCategories.add("All Channels")
+        displayCategories.add("All Channels (${allLoadedChannels.size})")
+
+        val favCount = storage.getFavorites().size
+        rawCategories.add("★ Favorites")
+        displayCategories.add("★ Favorites ($favCount)")
+
+        val grouped = allLoadedChannels.groupBy { it.category }
+        for (cat in grouped.keys.sorted()) {
+            val count = grouped[cat]?.size ?: 0
+            rawCategories.add(cat)
+            displayCategories.add("$cat ($count)")
+        }
+
+        val spinnerAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, displayCategories)
         spinnerCategory.adapter = spinnerAdapter
         spinnerCategory.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
@@ -261,7 +277,7 @@ class IptvActivity : AppCompatActivity() {
         val scrollIndex = lvChannels.firstVisiblePosition
         val scrollTop = lvChannels.getChildAt(0)?.top ?: 0
 
-        val selected = spinnerCategory.selectedItem?.toString() ?: "All Channels"
+        val selected = getSelectedRawCategory()
         val baseList = when (selected) {
             "All Channels" -> allLoadedChannels
             "★ Favorites" -> storage.getFavorites()
