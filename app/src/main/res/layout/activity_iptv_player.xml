@@ -10,7 +10,7 @@
     <FrameLayout
         android:id="@+id/playerContainer"
         android:layout_width="match_parent"
-        android:layout_height="240dp"
+        android:layout_height="230dp"
         android:layout_alignParentTop="true"
         android:background="#000000">
 
@@ -51,7 +51,7 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <!-- Channel Title & Controls -->
+    <!-- Channel Title & 2-Line Compact Symbol Controls -->
     <LinearLayout
         android:id="@+id/controlsPanel"
         android:layout_width="match_parent"
@@ -59,7 +59,7 @@
         android:layout_below="@id/playerContainer"
         android:background="#181818"
         android:orientation="vertical"
-        android:padding="8dp">
+        android:padding="6dp">
 
         <TextView
             android:id="@+id/tvPlayingTitle"
@@ -67,115 +67,162 @@
             android:layout_height="wrap_content"
             android:text="Channel Name"
             android:textColor="#FFFFFF"
-            android:textSize="16sp"
+            android:textSize="15sp"
             android:textStyle="bold"
             android:maxLines="1"
             android:ellipsize="end"
-            android:layout_marginBottom="6dp" />
+            android:layout_marginBottom="4dp" />
 
-        <HorizontalScrollView
+        <!-- Line 1: Prev, Play/Pause, Next, Fullscreen, PiP -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:scrollbars="none">
+            android:orientation="horizontal"
+            android:layout_marginBottom="4dp">
 
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
+            <Button
+                android:id="@+id/btnPrevCh"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="⏮"
+                android:textSize="14sp" />
 
-                <!-- 1. Previous Channel -->
-                <Button
-                    android:id="@+id/btnPrevCh"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:text="⏮ Prev"
-                    android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnPlayPause"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:backgroundTint="#2196F3"
+                android:text="⏸"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
 
-                <!-- 2. Play / Pause -->
-                <Button
-                    android:id="@+id/btnPlayPause"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginStart="4dp"
-                    android:backgroundTint="#2196F3"
-                    android:text="⏸ Pause"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnNextCh"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="⏭"
+                android:textSize="14sp" />
 
-                <!-- 3. Next Channel -->
-                <Button
-                    android:id="@+id/btnNextCh"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginStart="4dp"
-                    android:text="Next ⏭"
-                    android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnFull"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:backgroundTint="#4CAF50"
+                android:text="⛶"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
 
-                <!-- 4. Fullscreen Button (Ab 4th number par) -->
-                <Button
-                    android:id="@+id/btnFull"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginStart="4dp"
-                    android:backgroundTint="#4CAF50"
-                    android:text="⛶ Full"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnPip"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:backgroundTint="#009688"
+                android:text="⧉"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+        </LinearLayout>
 
-                <!-- 5. PiP -->
-                <Button
-                    android:id="@+id/btnPip"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginStart="4dp"
-                    android:backgroundTint="#009688"
-                    android:text="PiP"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+        <!-- Line 2: Audio, Boost, Record, Favorite -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
-                <!-- 6. Audio Track -->
-                <Button
-                    android:id="@+id/btnAudio"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginStart="4dp"
-                    android:backgroundTint="#673AB7"
-                    android:text="🔊 Audio"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnAudio"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:backgroundTint="#673AB7"
+                android:text="🔊"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
 
-                <!-- 7. Volume Boost -->
-                <Button
-                    android:id="@+id/btnBoost"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginStart="4dp"
-                    android:backgroundTint="#FF9800"
-                    android:text="Vol: 100%"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnBoost"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:backgroundTint="#FF9800"
+                android:text="100%"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
 
-                <!-- 8. Record -->
-                <Button
-                    android:id="@+id/btnRecord"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginStart="4dp"
-                    android:backgroundTint="#D32F2F"
-                    android:text="⏺ Rec"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+            <Button
+                android:id="@+id/btnRecord"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:backgroundTint="#D32F2F"
+                android:text="⏺"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
 
-                <!-- 9. Favorite -->
-                <Button
-                    android:id="@+id/btnFav"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginStart="4dp"
-                    android:text="☆ Fav"
-                    android:textSize="11sp" />
-            </LinearLayout>
-        </HorizontalScrollView>
+            <Button
+                android:id="@+id/btnFav"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="☆"
+                android:textSize="16sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- All Channels Scrollable List -->
