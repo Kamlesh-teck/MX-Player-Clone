@@ -14,6 +14,14 @@
         app:show_buffering="when_playing"
         app:use_controller="true" />
 
+    <!-- Night Mode Dark Overlay -->
+    <View
+        android:id="@+id/nightModeOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#77000000"
+        android:visibility="gone" />
+
     <!-- Gesture Indicator (Brightness / Volume / Seek Time) -->
     <TextView
         android:id="@+id/tvGestureInfo"
@@ -28,63 +36,164 @@
         android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- Top Action Buttons (Auto-hide with player controls) -->
-    <LinearLayout
+    <!-- Unlock Button (Sirf Screen Lock hone par dikhega) -->
+    <Button
+        android:id="@+id/btnUnlock"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="16dp"
+        android:backgroundTint="#99000000"
+        android:padding="0dp"
+        android:text="🔒"
+        android:textSize="18sp"
+        android:visibility="gone" />
+
+    <!-- Top Action Controls (Auto-hide with player controls) -->
+    <HorizontalScrollView
         android:id="@+id/topButtonsLayout"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_margin="12dp"
-        android:orientation="horizontal">
+        android:layout_gravity="top"
+        android:background="#66000000"
+        android:padding="6dp"
+        android:scrollbars="none">
 
-        <Button
-            android:id="@+id/btnPrevVideo"
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:backgroundTint="#80000000"
-            android:text="⏮"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp" />
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnNextVideo"
-            android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:layout_marginStart="6dp"
-            android:backgroundTint="#80000000"
-            android:text="⏭"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp" />
+            <Button
+                android:id="@+id/btnLock"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#80000000"
+                android:text="🔓"
+                android:textSize="14sp" />
 
-        <Button
-            android:id="@+id/btnSubtitle"
-            android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:layout_marginStart="6dp"
-            android:backgroundTint="#80000000"
-            android:text="CC"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
+            <Button
+                android:id="@+id/btnPrevVideo"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#80000000"
+                android:text="⏮"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
 
-        <Button
-            android:id="@+id/btnAspect"
-            android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:layout_marginStart="6dp"
-            android:backgroundTint="#80000000"
-            android:text="Fit"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
+            <Button
+                android:id="@+id/btnNextVideo"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#80000000"
+                android:text="⏭"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
 
-        <Button
-            android:id="@+id/btnPip"
-            android:layout_width="wrap_content"
-            android:layout_height="38dp"
-            android:layout_marginStart="6dp"
-            android:backgroundTint="#80000000"
-            android:text="PiP"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
-    </LinearLayout>
+            <Button
+                android:id="@+id/btnSpeed"
+                android:layout_width="46dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#80000000"
+                android:text="1.0x"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnAudioTrack"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#80000000"
+                android:text="♪"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btnSubtitle"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#80000000"
+                android:text="CC"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnMute"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#80000000"
+                android:text="🔊"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnRotate"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#80000000"
+                android:text="↻"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/btnAspect"
+                android:layout_width="50dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#80000000"
+                android:text="Fit"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnPip"
+                android:layout_width="42dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#80000000"
+                android:text="PiP"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnMore"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:backgroundTint="#2196F3"
+                android:text="⋮"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
 
 </FrameLayout>
