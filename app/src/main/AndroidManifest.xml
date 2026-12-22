@@ -30,12 +30,16 @@
             android:name=".IptvPlayerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
             android:supportsPictureInPicture="true" />
 
         <activity
             android:name=".PlayerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
             android:screenOrientation="sensorLandscape"
             android:supportsPictureInPicture="true" />
     </application>
