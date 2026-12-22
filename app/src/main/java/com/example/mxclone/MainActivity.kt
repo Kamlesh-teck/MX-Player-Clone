@@ -1,24 +1,26 @@
 package com.example.mxclone
 
 import android.Manifest
-import android.app.Activity
 import android.content.ContentUris
-import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.View
 import android.widget.*
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import kotlinx.coroutines.*
+import java.io.File
 import java.util.Locale
 
 data class VideoItem(
@@ -46,24 +48,7 @@ class MainActivity : AppCompatActivity() {
     private val folderNames = ArrayList<String>()
     private var currentFolder: String? = null
     private var currentVideos: List<VideoItem> = emptyList()
-    private var sortMode = 0 // 0=Date, 1=Name, 2=Size, 3=Duration
-
-    // Pending actions for Android 11+ MediaStore permission dialogs
-    private var pendingWriteAction: (() -> Unit)? = null
-
-    private val deleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            Toast.makeText(this, "Video delete ho gaya", Toast.LENGTH_SHORT).show()
-            loadDeviceVideos()
-        }
-    }
-
-    private val writeLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            pendingWriteAction?.invoke()
-            pendingWriteAction = null
-        }
-    }
+    private var sortMode = 0
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -104,7 +89,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnBackFolder.setOnClickListener { showFolders() }
-
         btnSort.setOnClickListener { showSortDialog() }
 
         fabLastVideo.setOnClickListener {
@@ -125,7 +109,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Long Press on Video -> Delete, Rename, Move, Share, Properties
         listView.setOnItemLongClickListener { _, _, position, _ ->
             if (currentFolder != null && position in currentVideos.indices) {
                 showVideoOptionsDialog(currentVideos[position])
@@ -154,6 +137,28 @@ class MainActivity : AppCompatActivity() {
         fabLastVideo.visibility = if (prefs.showFloatingPlay && hasLast) View.VISIBLE else View.GONE
     }
 
+    // SD Card aur Internal Storage par Move/Copy/Delete ke liye All Files Access check
+    private fun ensureAllFilesAccess(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            AlertDialog.Builder(this)
+                .setTitle("All Files Access Zaroori Hai")
+                .setMessage("SD Card aur phone ke videos ko Move, Copy, Rename ya Delete karne ke liye 'All Files Access' allow karein.")
+                .setPositiveButton("Allow Karein") { _, _ ->
+                    try {
+                        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                        intent.data = Uri.parse("package:$packageName")
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return false
+        }
+        return true
+    }
+
     private fun showSortDialog() {
         val options = arrayOf("Date (Newest First)", "Name (A to Z)", "Size (Largest First)", "Duration (Longest First)")
         AlertDialog.Builder(this)
@@ -167,16 +172,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showVideoOptionsDialog(video: VideoItem) {
-        val options = arrayOf("Share", "Rename", "Move to Folder", "Delete", "Properties")
+        val options = arrayOf("Share", "Rename", "Move to Folder", "Copy to Folder", "Delete", "Properties")
         AlertDialog.Builder(this)
             .setTitle(video.title)
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> shareVideo(video)
-                    1 -> promptRenameVideo(video)
-                    2 -> promptMoveVideo(video)
-                    3 -> deleteVideo(video)
-                    4 -> showPropertiesDialog(video)
+                    1 -> if (ensureAllFilesAccess()) promptRenameVideo(video)
+                    2 -> if (ensureAllFilesAccess()) promptMoveOrCopyVideo(video, isMove = true)
+                    3 -> if (ensureAllFilesAccess()) promptMoveOrCopyVideo(video, isMove = false)
+                    4 -> if (ensureAllFilesAccess()) deleteVideo(video)
+                    5 -> showPropertiesDialog(video)
                 }
             }
             .show()
@@ -210,30 +216,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun deleteVideo(video: VideoItem) {
-        val uri = Uri.parse(video.uri)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                val pendingIntent = MediaStore.createDeleteRequest(contentResolver, listOf(uri))
-                deleteLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
-            } catch (e: Exception) {
-                Toast.makeText(this, "Delete error: ${e.message}", Toast.LENGTH_SHORT).show()
-            }
-        } else {
-            AlertDialog.Builder(this)
-                .setTitle("Delete Video?")
-                .setMessage("Kya aap '${video.title}' delete karna chahte hain?")
-                .setPositiveButton("Delete") { _, _ ->
-                    try {
-                        contentResolver.delete(uri, null, null)
-                        Toast.makeText(this, "Video delete ho gaya", Toast.LENGTH_SHORT).show()
-                        loadDeviceVideos()
-                    } catch (e: Exception) {
-                        Toast.makeText(this, "Delete failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                    }
+        AlertDialog.Builder(this)
+            .setTitle("Delete Video?")
+            .setMessage("Kya aap '${video.title}' ko permanently delete karna chahte hain?")
+            .setPositiveButton("Delete") { _, _ ->
+                val file = File(video.path)
+                val deleted = if (file.exists()) file.delete() else false
+                if (deleted) {
+                    contentResolver.delete(Uri.parse(video.uri), null, null)
+                    Toast.makeText(this, "Video delete ho gaya!", Toast.LENGTH_SHORT).show()
+                    loadDeviceVideos()
+                } else {
+                    Toast.makeText(this, "Delete fail! Permission check karein", Toast.LENGTH_SHORT).show()
                 }
-                .setNegativeButton("Cancel", null)
-                .show()
-        }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun promptRenameVideo(video: VideoItem) {
@@ -244,72 +242,72 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Rename") { _, _ ->
                 val newName = etName.text.toString().trim()
                 if (newName.isNotEmpty() && newName != video.title) {
-                    val uri = Uri.parse(video.uri)
-                    val action = {
-                        try {
-                            val values = ContentValues().apply {
-                                put(MediaStore.Video.Media.DISPLAY_NAME, newName)
-                            }
-                            contentResolver.update(uri, values, null, null)
-                            Toast.makeText(this, "Rename ho gaya!", Toast.LENGTH_SHORT).show()
-                            loadDeviceVideos()
-                        } catch (e: Exception) {
-                            Toast.makeText(this, "Rename error: ${e.message}", Toast.LENGTH_SHORT).show()
-                        }
+                    val srcFile = File(video.path)
+                    val destFile = File(srcFile.parentFile, newName)
+                    if (srcFile.exists() && srcFile.renameTo(destFile)) {
+                        scanPaths(arrayOf(srcFile.absolutePath, destFile.absolutePath))
+                        Toast.makeText(this, "Rename ho gaya!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this, "Rename fail!", Toast.LENGTH_SHORT).show()
                     }
-                    executeWithWritePermission(uri, action)
                 }
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun promptMoveVideo(video: VideoItem) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            Toast.makeText(this, "Move feature Android 10+ par supported hai", Toast.LENGTH_SHORT).show()
-            return
+    // Working Move & Copy (Internal Storage aur SD Card dono ke beech kaam karega)
+    private fun promptMoveOrCopyVideo(video: VideoItem, isMove: Boolean) {
+        val srcFile = File(video.path)
+        val defaultDest = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES).absolutePath
+        val etPath = EditText(this).apply {
+            setText(defaultDest)
+            hint = "/storage/emulated/0/Movies"
         }
-        val etFolder = EditText(this).apply {
-            hint = "Folder name (e.g. Movies/MyVideos)"
-            setText("Movies/")
-        }
+
         AlertDialog.Builder(this)
-            .setTitle("Move Video To Folder")
-            .setView(etFolder)
-            .setPositiveButton("Move") { _, _ ->
-                val targetPath = etFolder.text.toString().trim().let {
-                    if (it.endsWith("/")) it else "$it/"
-                }
-                val uri = Uri.parse(video.uri)
-                val action = {
+            .setTitle(if (isMove) "Move Video To Folder Path" else "Copy Video To Folder Path")
+            .setMessage("Destination folder path dalein (SD card ke liye uska full path dalein):")
+            .setView(etPath)
+            .setPositiveButton(if (isMove) "Move" else "Copy") { _, _ ->
+                val destDirPath = etPath.text.toString().trim()
+                if (destDirPath.isEmpty()) return@setPositiveButton
+
+                Toast.makeText(this, if (isMove) "Moving..." else "Copying...", Toast.LENGTH_SHORT).show()
+                CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        val values = ContentValues().apply {
-                            put(MediaStore.Video.Media.RELATIVE_PATH, targetPath)
+                        val destDir = File(destDirPath)
+                        if (!destDir.exists()) destDir.mkdirs()
+                        val destFile = File(destDir, srcFile.name)
+
+                        srcFile.copyTo(destFile, overwrite = true)
+                        if (isMove) {
+                            srcFile.delete()
+                            contentResolver.delete(Uri.parse(video.uri), null, null)
                         }
-                        contentResolver.update(uri, values, null, null)
-                        Toast.makeText(this, "Video move ho gaya!", Toast.LENGTH_SHORT).show()
-                        loadDeviceVideos()
+
+                        withContext(Dispatchers.Main) {
+                            scanPaths(arrayOf(srcFile.absolutePath, destFile.absolutePath))
+                            Toast.makeText(
+                                this@MainActivity,
+                                if (isMove) "Video Move ho gaya!" else "Video Copy ho gaya!",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     } catch (e: Exception) {
-                        Toast.makeText(this, "Move error: ${e.message}", Toast.LENGTH_SHORT).show()
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(this@MainActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
-                executeWithWritePermission(uri, action)
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun executeWithWritePermission(uri: Uri, action: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                pendingWriteAction = action
-                val pendingIntent = MediaStore.createWriteRequest(contentResolver, listOf(uri))
-                writeLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
-            } catch (e: Exception) {
-                action()
-            }
-        } else {
-            action()
+    private fun scanPaths(paths: Array<String>) {
+        MediaScannerConnection.scanFile(this, paths, null) { _, _ ->
+            runOnUiThread { loadDeviceVideos() }
         }
     }
 
