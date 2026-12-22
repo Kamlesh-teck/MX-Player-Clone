@@ -137,7 +137,7 @@ class IptvPlayerActivity : AppCompatActivity() {
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    btnPlayPause.text = if (isPlaying) "⏸ Pause" else "▶ Play"
+                    btnPlayPause.text = if (isPlaying) "⏸" else "▶"
                 }
             })
         }
@@ -197,13 +197,19 @@ class IptvPlayerActivity : AppCompatActivity() {
                 Toast.makeText(this, "Is phone mein PiP supported nahi hai", Toast.LENGTH_SHORT).show()
                 return
             }
-            try {
-                val params = PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-                enterPictureInPictureMode(params)
-            } catch (e: Exception) {
-                Toast.makeText(this, "PiP error: ${e.message}", Toast.LENGTH_SHORT).show()
+            playerView.post {
+                try {
+                    val params = PictureInPictureParams.Builder()
+                        .setAspectRatio(Rational(16, 9))
+                        .build()
+                    enterPictureInPictureMode(params)
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this,
+                        "Phone Settings > Apps > MX Clone > Picture-in-Picture Allow karein",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         } else {
             Toast.makeText(this, "PiP Android 8+ par support karta hai", Toast.LENGTH_SHORT).show()
@@ -230,7 +236,6 @@ class IptvPlayerActivity : AppCompatActivity() {
         }
     }
 
-    // Safe height update - chahe parent LinearLayout ho ya RelativeLayout, crash nahi hoga
     private fun setContainerHeight(height: Int) {
         val lp = playerContainer.layoutParams
         lp.width = ViewGroup.LayoutParams.MATCH_PARENT
@@ -254,11 +259,10 @@ class IptvPlayerActivity : AppCompatActivity() {
 
     private fun applyLayoutForMode(fullscreen: Boolean) {
         if (fullscreen) {
-            btnFull.text = "✕ Exit"
+            btnFull.text = "✕"
             nextListContainer.visibility = View.GONE
             setContainerHeight(ViewGroup.LayoutParams.MATCH_PARENT)
 
-            // Agar RelativeLayout hai to controls ko top overlay banayein
             val ctrlLp = controlsPanel.layoutParams
             if (ctrlLp is RelativeLayout.LayoutParams) {
                 ctrlLp.removeRule(RelativeLayout.BELOW)
@@ -269,8 +273,8 @@ class IptvPlayerActivity : AppCompatActivity() {
             controlsPanel.visibility = View.GONE
             playerView.hideController()
         } else {
-            btnFull.text = "⛶ Full"
-            val heightPx = (240 * resources.displayMetrics.density).toInt()
+            btnFull.text = "⛶"
+            val heightPx = (230 * resources.displayMetrics.density).toInt()
             setContainerHeight(heightPx)
 
             val ctrlLp = controlsPanel.layoutParams
@@ -413,9 +417,9 @@ class IptvPlayerActivity : AppCompatActivity() {
         btnBoost.setOnClickListener {
             boostLevel = (boostLevel + 1) % 3
             btnBoost.text = when (boostLevel) {
-                1 -> "Vol: 150%"
-                2 -> "Vol: 200%"
-                else -> "Vol: 100%"
+                1 -> "150%"
+                2 -> "200%"
+                else -> "100%"
             }
             applyBoostGain(loudnessEnhancer)
         }
@@ -427,7 +431,7 @@ class IptvPlayerActivity : AppCompatActivity() {
         btnFav.setOnClickListener {
             val ch = IptvManager.activeChannels.getOrNull(currentIndex) ?: return@setOnClickListener
             val added = storage.toggleFavorite(ch)
-            btnFav.text = if (added) "★ Fav" else "☆ Fav"
+            btnFav.text = if (added) "★" else "☆"
             Toast.makeText(this, if (added) "Favorite mein save hua" else "Favorite se hataya", Toast.LENGTH_SHORT).show()
         }
 
@@ -442,9 +446,9 @@ class IptvPlayerActivity : AppCompatActivity() {
         stopRecording()
 
         val ch = channels[index]
-        tvPlayingTitle.text = ch.name
+        tvPlayingTitle.text = "${index + 1}. ${ch.name}"
         tvErrorMsg.visibility = View.GONE
-        btnFav.text = if (storage.isFavorite(ch.url)) "★ Fav" else "☆ Fav"
+        btnFav.text = if (storage.isFavorite(ch.url)) "★" else "☆"
 
         player?.let {
             it.setMediaItem(MediaItem.fromUri(Uri.parse(ch.url)))
@@ -472,7 +476,7 @@ class IptvPlayerActivity : AppCompatActivity() {
             override fun getItemId(pos: Int) = pos.toLong()
             override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
                 val view = convertView ?: LayoutInflater.from(this@IptvPlayerActivity).inflate(R.layout.item_channel, parent, false)
-                val ch = nextItems[pos].second
+                val (chIndex, ch) = nextItems[pos]
                 val ivLogo = view.findViewById<ImageView>(R.id.ivLogo)
                 val tvName = view.findViewById<TextView>(R.id.tvChannelName)
                 val tvCat = view.findViewById<TextView>(R.id.tvChannelCat)
@@ -480,7 +484,8 @@ class IptvPlayerActivity : AppCompatActivity() {
 
                 tvName.setTextColor(Color.WHITE)
                 tvCat.setTextColor(Color.LTGRAY)
-                tvName.text = ch.name
+                // Channel list mein number show karein
+                tvName.text = "${chIndex + 1}. ${ch.name}"
                 tvCat.text = ch.category
                 if (ch.logo.isNotEmpty()) {
                     ivLogo.load(ch.logo) { error(R.drawable.ic_app_logo) }
@@ -500,7 +505,7 @@ class IptvPlayerActivity : AppCompatActivity() {
     private fun startRecording() {
         val ch = IptvManager.activeChannels.getOrNull(currentIndex) ?: return
         isRecording = true
-        btnRecord.text = "⏹ Stop"
+        btnRecord.text = "⏹"
         val dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES)
         val safeName = ch.name.replace(Regex("[^a-zA-Z0-9]"), "_")
         val outFile = File(dir, "REC_${safeName}_${System.currentTimeMillis()}.ts")
@@ -536,7 +541,7 @@ class IptvPlayerActivity : AppCompatActivity() {
         if (!isRecording) return
         isRecording = false
         recordingJob?.cancel()
-        btnRecord.text = "⏺ Rec"
+        btnRecord.text = "⏺"
     }
 
     override fun onStop() {
